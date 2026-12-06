@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Demo 07 — Emergent Push-T + Focus &amp; Tactile Fine-Motor Control</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-3 sm:p-5">
+  <div class="max-w-7xl mx-auto space-y-4">
+    <!-- Header -->
+    <div class="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[var(--border)]">
+      <div>
+        <h1 class="text-lg sm:text-xl font-semibold tracking-tight">Demo 07: Focus &amp; Tactile Fine-Motor Control (on top of Demo 06 Emergent Skills)</h1>
+        <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+          Same blank-slate Push-T agent (0 hardcoded patches, 0 hardcoded orbit). Left adds a 3rd continuous modulator — <strong>Focus F(t)</strong> — recruited on near-goal overshoots, pairing soft-touch landing + closed-loop tactile force admittance with Boredom inhibition (anti-molasses homeostasis).
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <button id="btnPlay" class="px-3 py-1.5 rounded-md font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">Pause</button>
+        <button id="btnSpeed" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:opacity-85 cursor-pointer font-mono">2&times;</button>
+        <button id="btnGust" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:opacity-85 cursor-pointer">Gust (0.35s)</button>
+        <button id="btnReset" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:opacity-85 cursor-pointer">Reset</button>
+      </div>
+    </div>
+
+    <!-- Regime & Scenario Bar -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3 space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+          <span class="text-[var(--muted-foreground)] font-medium mr-1">Physics:</span>
+          <div id="regimeBtns" class="flex flex-wrap gap-1.5"></div>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+          <button id="btnPresetCoached" class="px-2.5 py-1 rounded-md border border-[var(--primary)] text-[var(--primary)] font-medium hover:opacity-85 cursor-pointer">Coached 15s &rarr; Solo &rarr; Heavy Stem</button>
+          <button id="btnPresetSolo" class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--content)] font-medium hover:opacity-85 cursor-pointer">Pure Blank-Slate Solo</button>
+          <button id="btnCoachToggle" class="px-2.5 py-1 rounded-md border font-mono cursor-pointer">Coach: ON</button>
+          <label class="inline-flex items-center gap-1.5 ml-1 text-[var(--muted-foreground)] cursor-pointer select-none">
+            <input id="chkShowMind" type="checkbox" checked class="accent-[var(--primary)]" />
+            Mental Map
+          </label>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs pt-1 border-t border-[var(--card-border)]">
+        <div id="regimeDesc" class="text-[var(--muted-foreground)]"></div>
+        <div id="arcStatus" class="font-mono text-[var(--primary)]"></div>
+      </div>
+    </div>
+
+    <!-- Side-by-Side A/B Arenas -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <!-- Left: Demo 07 WITH Focus & Tactile Fine Control -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3 space-y-2.5 min-w-0">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="inline-block w-2.5 h-2.5 rounded-full" style="background:#14b8a6;"></span>
+            <span class="font-semibold text-sm">Demo 07: With Focus &amp; Fine Control</span>
+          </div>
+          <div class="flex items-center gap-3 text-xs font-mono tabular-nums">
+            <span>Goals: <strong id="fGoals" class="text-[var(--success)]">0</strong></span>
+            <span>Match: <strong id="fIoU">0%</strong></span>
+            <span>Overshoots: <strong id="fOver" style="color:#14b8a6;">0</strong></span>
+          </div>
+        </div>
+
+        <div id="fStage" class="text-xs font-medium" style="color:#14b8a6;"></div>
+        <canvas id="cvF" class="w-full rounded-md border border-[var(--card-border)] block" style="aspect-ratio: 1.32 / 1;"></canvas>
+        <div id="fNarration" class="text-xs px-2.5 py-1.5 rounded bg-[var(--content)] border border-[var(--card-border)] truncate"></div>
+
+        <!-- Triad of Modulators + Fine Telemetry -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+          <div class="p-2 rounded bg-[var(--content)] border border-[var(--card-border)]">
+            <div class="flex justify-between text-[var(--muted-foreground)]"><span>Focus</span><span id="fFocTxt" class="font-mono">0%</span></div>
+            <div class="h-1.5 mt-1 rounded-full bg-[var(--border)] overflow-hidden"><div id="fFocBar" class="h-full" style="width:0%;background:#14b8a6;"></div></div>
+          </div>
+          <div class="p-2 rounded bg-[var(--content)] border border-[var(--card-border)]">
+            <div class="flex justify-between text-[var(--muted-foreground)]"><span>Boredom</span><span id="fBoreTxt" class="font-mono">0%</span></div>
+            <div class="h-1.5 mt-1 rounded-full bg-[var(--border)] overflow-hidden"><div id="fBoreBar" class="h-full bg-[var(--error)]" style="width:0%"></div></div>
+          </div>
+          <div class="p-2 rounded bg-[var(--content)] border border-[var(--card-border)]">
+            <div class="flex justify-between text-[var(--muted-foreground)]"><span>Surprise</span><span id="fSurpTxt" class="font-mono">0%</span></div>
+            <div class="h-1.5 mt-1 rounded-full bg-[var(--border)] overflow-hidden"><div id="fSurpBar" class="h-full bg-[var(--warning)]" style="width:0%"></div></div>
+          </div>
+          <div class="p-2 rounded bg-[var(--content)] border border-[var(--card-border)]">
+            <div class="text-[var(--muted-foreground)]">Gain / PrecBias</div>
+            <div id="fGainTxt" class="font-mono font-medium mt-0.5">100% / 0%</div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)] pt-0.5">
+          <span id="fSkillSummary">Skills: 0 LTM / 0 total · 0 cells</span>
+          <span id="fPhysTxt" class="font-mono"></span>
+        </div>
+      </div>
+
+      <!-- Right: Demo 06 Baseline (No Focus) -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3 space-y-2.5 min-w-0">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="inline-block w-2.5 h-2.5 rounded-full bg-[var(--muted-foreground)]"></span>
+            <span class="font-semibold text-sm">Demo 06 Baseline (No Focus)</span>
+          </div>
+          <div class="flex items-center gap-3 text-xs font-mono tabular-nums">
+            <span>Goals: <strong id="bGoals" class="text-[var(--success)]">0</strong></span>
+            <span>Match: <strong id="bIoU">0%</strong></span>
+            <span>Overshoots: <strong id="bOver" class="text-[var(--warning)]">0</strong></span>
+          </div>
+        </div>
+
+        <div id="bStage" class="text-xs font-medium text-[var(--muted-foreground)]"></div>
+        <canvas id="cvB" class="w-full rounded-md border border-[var(--card-border)] block" style="aspect-ratio: 1.32 / 1;"></canvas>
+        <div id="bNarration" class="text-xs px-2.5 py-1.5 rounded bg-[var(--content)] border border-[var(--card-border)] truncate"></div>
+
+        <!-- Baseline Meters -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+          <div class="p-2 rounded bg-[var(--content)] border border-[var(--card-border)] opacity-60">
+            <div class="flex justify-between text-[var(--muted-foreground)]"><span>Focus</span><span class="font-mono">OFF</span></div>
+            <div class="h-1.5 mt-1 rounded-full bg-[var(--border)] overflow-hidden"></div>
+          </div>
+          <div class="p-2 rounded bg-[var(--content)] border border-[var(--card-border)]">
+            <div class="flex justify-between text-[var(--muted-foreground)]"><span>Boredom</span><span id="bBoreTxt" class="font-mono">0%</span></div>
+            <div class="h-1.5 mt-1 rounded-full bg-[var(--border)] overflow-hidden"><div id="bBoreBar" class="h-full bg-[var(--error)]" style="width:0%"></div></div>
+          </div>
+          <div class="p-2 rounded bg-[var(--content)] border border-[var(--card-border)]">
+            <div class="flex justify-between text-[var(--muted-foreground)]"><span>Surprise</span><span id="bSurpTxt" class="font-mono">0%</span></div>
+            <div class="h-1.5 mt-1 rounded-full bg-[var(--border)] overflow-hidden"><div id="bSurpBar" class="h-full bg-[var(--warning)]" style="width:0%"></div></div>
+          </div>
+          <div class="p-2 rounded bg-[var(--content)] border border-[var(--card-border)]">
+            <div class="text-[var(--muted-foreground)]">Motor Gain</div>
+            <div class="font-mono font-medium mt-0.5">100% (Fixed)</div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)] pt-0.5">
+          <span id="bSkillSummary">Skills: 0 LTM / 0 total · 0 cells</span>
+          <span id="bPhysTxt" class="font-mono"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Legend Footer -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3 text-xs flex flex-wrap gap-x-5 gap-y-1.5 text-[var(--muted-foreground)]">
+      <span><strong style="color:#14b8a6;">&#9678; Teal focus halo</strong> = Fine-motor Focus active (soft-touch landing + tactile force admittance!)</span>
+      <span><strong style="color:#f59e0b;">&#9678; Gold coach halo</strong> = External Coach guiding hand (0–15s in Coached preset)</span>
+      <span><strong style="color:#f43f5e;">&#9632; Red pixel shadow</strong> = Learned solid obstacle map</span>
+      <span><strong style="color:#10b981;">&#9679; Green dot</strong> = LTM skill · <strong style="color:#38bdf8;">&#9675; Blue dot</strong> = STM skill</span>
+    </div>
+  </div>
+
+  <script src="./sim.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      const Sim = window.PushTFineSim;
+
+      let seed = 101;
+      let regimeIdx = 0;
+      let running = true;
+      let speedMult = 2; // Start at 2x so user sees developmental arc briskly (toggleable 1x / 2x / 4x)
+      let showMind = true;
+      let presetMode = 'coached'; // 'coached' | 'solo'
+      let arcTimer = 0;
+      let switchedRegime = false;
+
+      let worldF, agentF, worldB, agentB;
+
+      function initSim(newSeed, mode, startRegime) {
+        seed = newSeed != null ? newSeed : seed;
+        presetMode = mode || presetMode;
+        regimeIdx = startRegime != null ? startRegime : 0;
+        arcTimer = 0;
+        switchedRegime = false;
+        const startCoached = presetMode === 'coached';
+
+        worldF = Sim.createWorld(seed, regimeIdx);
+        agentF = Sim.createAgent({ seed: seed * 17 + 3, coachActive: startCoached, enableFocus: true });
+
+        worldB = Sim.createWorld(seed, regimeIdx);
+        agentB = Sim.createAgent({ seed: seed * 17 + 3, coachActive: startCoached, enableFocus: false });
+
+        updateRegimeButtons();
+        updateCoachButton();
+        updateUI();
+      }
+
+      const cvF = document.getElementById('cvF');
+      const cvB = document.getElementById('cvB');
+      const ctxF = cvF.getContext('2d');
+      const ctxB = cvB.getContext('2d');
+      const regimeBtnsEl = document.getElementById('regimeBtns');
+
+      Sim.REGIMES.forEach((reg, idx) => {
+        const b = document.createElement('button');
+        b.textContent = reg.shortName;
+        b.className = 'px-2.5 py-1 rounded-md border text-xs font-medium cursor-pointer transition-opacity';
+        b.addEventListener('click', () => {
+          regimeIdx = idx;
+          Sim.setRegime(worldF, idx); Sim.setRegime(worldB, idx);
+          updateRegimeButtons(); updateUI();
+        });
+        regimeBtnsEl.appendChild(b);
+      });
+
+      function updateRegimeButtons() {
+        const reg = Sim.REGIMES[regimeIdx];
+        document.getElementById('regimeDesc').textContent = reg.name + ': ' + reg.desc;
+        Array.from(regimeBtnsEl.children).forEach((b, i) => {
+          if (i === regimeIdx) { b.style.backgroundColor = Sim.REGIMES[i].color; b.style.borderColor = Sim.REGIMES[i].color; b.style.color = '#ffffff'; }
+          else { b.style.backgroundColor = 'var(--content)'; b.style.borderColor = 'var(--border)'; b.style.color = 'var(--foreground)'; }
+        });
+      }
+
+      function updateCoachButton() {
+        const btn = document.getElementById('btnCoachToggle');
+        const active = agentF.coachActive;
+        btn.textContent = active ? 'Coach: ON' : 'Coach: OFF';
+        if (active) { btn.style.backgroundColor = '#f59e0b'; btn.style.borderColor = '#f59e0b'; btn.style.color = '#ffffff'; }
+        else { btn.style.backgroundColor = 'var(--content)'; btn.style.borderColor = 'var(--border)'; btn.style.color = 'var(--foreground)'; }
+      }
+
+      document.getElementById('btnPlay').addEventListener('click', () => {
+        running = !running;
+        document.getElementById('btnPlay').textContent = running ? 'Pause' : 'Play';
+      });
+      document.getElementById('btnSpeed').addEventListener('click', () => {
+        speedMult = speedMult === 1 ? 2 : speedMult === 2 ? 4 : 1;
+        document.getElementById('btnSpeed').textContent = speedMult + '×';
+      });
+      document.getElementById('btnGust').addEventListener('click', () => {
+        Sim.triggerGust(worldF); Sim.triggerGust(worldB);
+      });
+      document.getElementById('btnReset').addEventListener('click', () => { initSim(seed + 13, presetMode, regimeIdx); });
+      document.getElementById('btnPresetCoached').addEventListener('click', () => {
+        initSim(seed + 19, 'coached', 0); running = true;
+        document.getElementById('btnPlay').textContent = 'Pause';
+      });
+      document.getElementById('btnPresetSolo').addEventListener('click', () => {
+        initSim(seed + 19, 'solo', 0); running = true;
+        document.getElementById('btnPlay').textContent = 'Pause';
+      });
+      document.getElementById('btnCoachToggle').addEventListener('click', () => {
+        const next = !agentF.coachActive;
+        agentF.coachActive = next; agentB.coachActive = next;
+        if (!next) { agentF.behaviorMode = 'skill'; agentB.behaviorMode = 'skill'; }
+        updateCoachButton();
+      });
+      document.getElementById('chkShowMind').addEventListener('change', (e) => { showMind = e.target.checked; });
+
+      function getCanvasTheme() {
+        const isLight = document.documentElement.classList.contains('light');
+        return {
+          isLight,
+          bg: isLight ? '#f8fafc' : '#0f172a',
+          matBg: isLight ? '#ffffff' : '#162033',
+          grid: isLight ? 'rgba(15,23,42,0.06)' : 'rgba(226,232,240,0.06)',
+          border: isLight ? 'rgba(15,23,42,0.18)' : 'rgba(226,232,240,0.20)',
+          tFill: isLight ? '#cbd5e1' : '#334155',
+        };
+      }
+
+      function resizeCanvas(cv) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const rect = cv.getBoundingClientRect();
+        const w = Math.max(320, Math.round(rect.width * dpr));
+        const h = Math.max(240, Math.round(rect.height * dpr));
+        if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+        return { w, h, dpr };
+      }
+
+      function drawTShape(ctx, tx, ty, theta, toX, toY, scale, fill, stroke, lineWidth, dashed) {
+        ctx.save(); ctx.translate(toX(tx), toY(ty)); ctx.rotate(-theta);
+        if (dashed) ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        [[-0.28,0.205],[0.28,0.205],[0.28,0.035],[0.085,0.035],[0.085,-0.355],[-0.085,-0.355],[-0.085,0.035],[-0.28,0.035]]
+          .forEach((p, idx) => { const sx = p[0]*scale, sy = -p[1]*scale; if (idx===0) ctx.moveTo(sx,sy); else ctx.lineTo(sx,sy); });
+        ctx.closePath();
+        if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+        if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lineWidth; ctx.stroke(); }
+        ctx.restore();
+      }
+
+      function drawArena(cv, ctx, world, agent) {
+        const { w, h, dpr } = resizeCanvas(cv);
+        const th = getCanvasTheme();
+        ctx.clearRect(0, 0, w, h); ctx.fillStyle = th.bg; ctx.fillRect(0, 0, w, h);
+
+        const pad = 16 * dpr;
+        const scale = Math.min((w - 2 * pad) / (2 * Sim.ARENA_X), (h - 2 * pad) / (2 * Sim.ARENA_Y));
+        const cx = w * 0.5, cy = h * 0.5;
+        const toX = (wx) => cx + wx * scale, toY = (wy) => cy - wy * scale;
+
+        ctx.strokeStyle = th.border; ctx.lineWidth = 1.5 * dpr;
+        ctx.strokeRect(toX(-Sim.ARENA_X), toY(Sim.ARENA_Y), 2 * Sim.ARENA_X * scale, 2 * Sim.ARENA_Y * scale);
+
+        const matX = toX(-Sim.OBJ_LIM_X), matY = toY(Sim.OBJ_LIM_Y);
+        const matW = 2 * Sim.OBJ_LIM_X * scale, matH = 2 * Sim.OBJ_LIM_Y * scale;
+        ctx.fillStyle = th.matBg; ctx.fillRect(matX, matY, matW, matH);
+
+        ctx.strokeStyle = th.grid; ctx.lineWidth = 1 * dpr; ctx.beginPath();
+        for (let gx = -1.5; gx <= 1.51; gx += 0.3) { ctx.moveTo(toX(gx), toY(Sim.ARENA_Y)); ctx.lineTo(toX(gx), toY(-Sim.ARENA_Y)); }
+        for (let gy = -1.2; gy <= 1.21; gy += 0.3) { ctx.moveTo(toX(-Sim.ARENA_X), toY(gy)); ctx.lineTo(toX(Sim.ARENA_X), toY(gy)); }
+        ctx.stroke();
+
+        ctx.save(); ctx.setLineDash([4*dpr, 4*dpr]); ctx.strokeStyle = th.border; ctx.lineWidth = 1*dpr;
+        ctx.strokeRect(matX, matY, matW, matH); ctx.restore();
+
+        if (world.gustActive) {
+          ctx.save(); ctx.fillStyle = 'rgba(245, 158, 11, 0.14)'; ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = '#f59e0b'; ctx.font = 'bold ' + Math.round(12*dpr) + 'px sans-serif';
+          ctx.fillText('GUST DISTURBANCE', 12*dpr, 22*dpr); ctx.restore();
+        }
+
+        const isAligned = world.iou >= Sim.GOAL_IOU_THRESH;
+        drawTShape(ctx, world.gx, world.gy, world.gtheta, toX, toY, scale,
+          isAligned ? 'rgba(16, 185, 129, 0.28)' : 'rgba(16, 185, 129, 0.10)', '#10b981', 2.2*dpr, true);
+        ctx.save(); ctx.fillStyle = '#10b981'; ctx.font = 'bold ' + Math.round(10.5*dpr) + 'px sans-serif';
+        ctx.textAlign = 'center'; ctx.fillText('TARGET', toX(world.gx), toY(world.gy) + 4*dpr); ctx.restore();
+
+        if (world.pusherTrail.length > 1) {
+          ctx.save();
+          ctx.strokeStyle = agent.coachActive ? 'rgba(245, 158, 11, 0.32)' : (agent.focus > 0.22 ? 'rgba(20, 184, 166, 0.42)' : 'rgba(59, 130, 246, 0.24)');
+          ctx.lineWidth = 2*dpr; ctx.beginPath();
+          world.pusherTrail.forEach((pt, i) => { if (i===0) ctx.moveTo(toX(pt[0]), toY(pt[1])); else ctx.lineTo(toX(pt[0]), toY(pt[1])); });
+          ctx.stroke(); ctx.restore();
+        }
+
+        const reg = world.regime;
+        drawTShape(ctx, world.tx, world.ty, world.theta, toX, toY, scale, th.tFill, reg.color, 2.2*dpr, false);
+
+        ctx.save(); ctx.translate(toX(world.tx), toY(world.ty)); ctx.rotate(-world.theta);
+        if (showMind) {
+          const N = Sim.GRID_N, cellPx = Sim.GRID_CELL * scale;
+          for (let gy = 0; gy < N; gy++) {
+            for (let gx = 0; gx < N; gx++) {
+              const v = agent.bumpGrid[gy * N + gx];
+              if (v < 0.15) continue;
+              const loc = Sim.cellToLoc(gx, gy);
+              ctx.fillStyle = 'rgba(244, 63, 94, ' + (v * 0.40).toFixed(2) + ')';
+              ctx.fillRect(loc.lx*scale - cellPx*0.5, -loc.ly*scale - cellPx*0.5, cellPx, cellPx);
+            }
+          }
+          if (agent.plannedPath && agent.plannedPath.length > 1) {
+            ctx.save(); ctx.strokeStyle = '#06b6d4'; ctx.lineWidth = 1.6*dpr; ctx.setLineDash([4*dpr, 3*dpr]);
+            ctx.beginPath();
+            const ct = Math.cos(world.theta), st = Math.sin(world.theta);
+            const plx = ct*(world.px-world.tx)+st*(world.py-world.ty), ply = -st*(world.px-world.tx)+ct*(world.py-world.ty);
+            ctx.moveTo(plx*scale, -ply*scale);
+            for (let i = 0; i < agent.plannedPath.length; i++) ctx.lineTo(agent.plannedPath[i][0]*scale, -agent.plannedPath[i][1]*scale);
+            ctx.stroke(); ctx.restore();
+          }
+        }
+
+        const trueCx = reg.pivot[0], trueCy = reg.pivot[1];
+        if (Math.hypot(trueCx, trueCy) > 0.02) {
+          ctx.fillStyle = 'rgba(245, 158, 11, 0.85)'; ctx.strokeStyle = '#78350f'; ctx.lineWidth = 1.4*dpr;
+          ctx.beginPath(); ctx.arc(trueCx*scale, -trueCy*scale, 0.052*scale, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+        }
+        const desc = Sim.describeModel(agent.blendedModel);
+        const lcx = desc.cxHat*scale, lcy = -desc.cyHat*scale;
+        ctx.strokeStyle = '#06b6d4'; ctx.lineWidth = 1.6*dpr; ctx.beginPath();
+        ctx.arc(lcx, lcy, 0.036*scale, 0, Math.PI*2);
+        ctx.moveTo(lcx-0.055*scale, lcy); ctx.lineTo(lcx+0.055*scale, lcy);
+        ctx.moveTo(lcx, lcy-0.055*scale); ctx.lineTo(lcx, lcy+0.055*scale); ctx.stroke();
+
+        for (let i = 0; i < agent.affordances.length; i++) {
+          const a = agent.affordances[i], ax = a.rx*scale, ay = -a.ry*scale;
+          const isLTM = a.strength >= 0.65, isChosen = agent.behaviorMode === 'skill' && i === agent.chosenAffIdx;
+          ctx.beginPath(); ctx.arc(ax, ay, (isChosen ? 4.8 : isLTM ? 3.4 : 2.8)*dpr, 0, Math.PI*2);
+          if (isLTM) {
+            ctx.fillStyle = isChosen ? '#a855f7' : '#10b981'; ctx.fill();
+            ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.1*dpr; ctx.stroke();
+          } else {
+            ctx.fillStyle = isChosen ? '#a855f7' : 'rgba(56, 189, 248, 0.25)'; ctx.fill();
+            ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.4*dpr; ctx.stroke();
+          }
+        }
+        ctx.restore();
+
+        // Robot Pusher
+        const rx = toX(world.px), ry = toY(world.py), rr = Sim.R_PUSH * scale;
+        ctx.save();
+        if (agent.coachActive) {
+          ctx.strokeStyle = 'rgba(245, 158, 11, 0.85)'; ctx.lineWidth = 3*dpr;
+          ctx.beginPath(); ctx.arc(rx, ry, rr + 5*dpr, 0, Math.PI*2); ctx.stroke();
+        } else if (agent.enableFocus && agent.focus > 0.16) {
+          // Teal Focus Halo expands & glows proportional to Focus F(t)!
+          ctx.strokeStyle = 'rgba(20, 184, 166, ' + (0.35 + 0.65 * agent.focus).toFixed(2) + ')';
+          ctx.lineWidth = (2.0 + 2.5 * agent.focus) * dpr;
+          ctx.beginPath(); ctx.arc(rx, ry, rr + (4 + 3 * agent.focus) * dpr, 0, Math.PI * 2); ctx.stroke();
+        }
+        ctx.fillStyle = agent.behaviorMode === 'poke' ? '#8b5cf6' : (world.inContact ? '#2563eb' : '#3b82f6');
+        ctx.strokeStyle = agent.reconsolidating ? '#f59e0b' : '#ffffff'; ctx.lineWidth = 2*dpr;
+        ctx.beginPath(); ctx.arc(rx, ry, rr, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+
+        const lookAng = Math.atan2(-(world.ty - world.py), world.tx - world.px);
+        [-1, 1].forEach((side) => {
+          const ex = rx + Math.cos(lookAng + side*0.55)*rr*0.36, ey = ry + Math.sin(lookAng + side*0.55)*rr*0.36;
+          ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(ex, ey, rr*0.22, 0, Math.PI*2); ctx.fill();
+          ctx.fillStyle = '#0f172a'; ctx.beginPath();
+          ctx.arc(ex + Math.cos(lookAng)*rr*0.08, ey + Math.sin(lookAng)*rr*0.08, rr*0.11, 0, Math.PI*2); ctx.fill();
+        });
+        ctx.restore();
+
+        if (world.goalHoldTimer > 0.01) {
+          ctx.save(); ctx.strokeStyle = '#10b981'; ctx.lineWidth = 3.5*dpr;
+          ctx.beginPath(); ctx.arc(toX(world.gx), toY(world.gy), 0.42*scale, -Math.PI/2, -Math.PI/2 + Math.min(1, world.goalHoldTimer/0.22)*Math.PI*2);
+          ctx.stroke(); ctx.restore();
+        }
+      }
+
+      function updateUI() {
+        // Left (Demo 07 Focus)
+        document.getElementById('fGoals').textContent = worldF.goalsScored;
+        document.getElementById('fIoU').textContent = Math.round(worldF.iou * 100) + '%';
+        document.getElementById('fOver').textContent = agentF.overshootCount;
+        document.getElementById('fStage').textContent = agentF.stageLabel;
+        document.getElementById('fNarration').textContent = agentF.modeText;
+        document.getElementById('fFocTxt').textContent = Math.round(agentF.focus * 100) + '%';
+        document.getElementById('fFocBar').style.width = Math.round(agentF.focus * 100) + '%';
+        document.getElementById('fBoreTxt').textContent = Math.round(agentF.boredom * 100) + '%';
+        document.getElementById('fBoreBar').style.width = Math.round(agentF.boredom * 100) + '%';
+        document.getElementById('fSurpTxt').textContent = Math.round(agentF.surprise * 100) + '%';
+        document.getElementById('fSurpBar').style.width = Math.round(agentF.surprise * 100) + '%';
+        const actSlotF = agentF.slots[agentF.activeSlotIdx];
+        document.getElementById('fGainTxt').textContent =
+          Math.round(agentF.motorGainScale * 100) + '% / ' + Math.round((actSlotF ? actSlotF.precisionBias : 0) * 100) + '%';
+        document.getElementById('fSkillSummary').textContent =
+          'Skills: ' + agentF.ltmCount + ' LTM / ' + agentF.affordances.length + ' total · ' + agentF.mappedSolidCells + ' cells';
+        document.getElementById('fPhysTxt').textContent = agentF.slots.length + ' card(s) · ' + Sim.describeModel(agentF.blendedModel).summary;
+
+        // Right (Demo 06 Baseline)
+        document.getElementById('bGoals').textContent = worldB.goalsScored;
+        document.getElementById('bIoU').textContent = Math.round(worldB.iou * 100) + '%';
+        document.getElementById('bOver').textContent = agentB.overshootCount;
+        document.getElementById('bStage').textContent = agentB.stageLabel;
+        document.getElementById('bNarration').textContent = agentB.modeText;
+        document.getElementById('bBoreTxt').textContent = Math.round(agentB.boredom * 100) + '%';
+        document.getElementById('bBoreBar').style.width = Math.round(agentB.boredom * 100) + '%';
+        document.getElementById('bSurpTxt').textContent = Math.round(agentB.surprise * 100) + '%';
+        document.getElementById('bSurpBar').style.width = Math.round(agentB.surprise * 100) + '%';
+        document.getElementById('bSkillSummary').textContent =
+          'Skills: ' + agentB.ltmCount + ' LTM / ' + agentB.affordances.length + ' total · ' + agentB.mappedSolidCells + ' cells';
+        document.getElementById('bPhysTxt').textContent = agentB.slots.length + ' card(s) · ' + Sim.describeModel(agentB.blendedModel).summary;
+
+        if (presetMode === 'coached') {
+          if (arcTimer < 15) document.getElementById('arcStatus').textContent = 't=' + arcTimer.toFixed(0) + 's · Coach ON (turns OFF in ' + Math.ceil(15 - arcTimer) + 's)';
+          else if (arcTimer < 60) document.getElementById('arcStatus').textContent = 't=' + arcTimer.toFixed(0) + 's · BOTH SOLO (Normal T) · Heavy Stem in ' + Math.ceil(60 - arcTimer) + 's';
+          else document.getElementById('arcStatus').textContent = 't=' + arcTimer.toFixed(0) + 's · BOTH SOLO on Heavy Stem';
+        } else {
+          document.getElementById('arcStatus').textContent = 't=' + arcTimer.toFixed(0) + 's · Pure Blank-Slate Solo (No Coach)';
+        }
+      }
+
+      function drawAll() {
+        drawArena(cvF, ctxF, worldF, agentF);
+        drawArena(cvB, ctxB, worldB, agentB);
+      }
+
+      let frameTick = 0;
+      function tick() {
+        if (running) {
+          for (let k = 0; k < speedMult; k++) {
+            arcTimer += Sim.DT;
+            if (presetMode === 'coached') {
+              if (agentF.coachActive && arcTimer >= 15.0) {
+                agentF.coachActive = false; agentF.behaviorMode = 'skill';
+                agentB.coachActive = false; agentB.behaviorMode = 'skill';
+                updateCoachButton();
+              }
+              if (!switchedRegime && arcTimer >= 60.0) {
+                switchedRegime = true; regimeIdx = 2;
+                Sim.setRegime(worldF, 2); Sim.setRegime(worldB, 2);
+                updateRegimeButtons();
+              }
+            }
+            Sim.stepEpisode(worldF, agentF, Sim.DT);
+            Sim.stepEpisode(worldB, agentB, Sim.DT);
+          }
+        }
+        drawAll();
+        frameTick++;
+        if (frameTick % 6 === 0) updateUI();
+        requestAnimationFrame(tick);
+      }
+
+      window.addEventListener('themechange', drawAll);
+      window.addEventListener('resize', drawAll);
+
+      initSim(101, 'coached', 0);
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

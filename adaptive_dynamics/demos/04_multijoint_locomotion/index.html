@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Demo 04 — Multi-Joint 2D Locomotion (Broken Limbs & Gait Memory)</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <script src="./sim.js"></script>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-5xl mx-auto p-3 sm:p-4 space-y-3 min-w-0">
+
+    <!-- Header & Coach Controls -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 sm:p-4 space-y-3">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="space-y-1 min-w-0 max-w-2xl">
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-sm sm:text-base font-semibold tracking-tight">04 · Multi-Joint Locomotion (Non-Convex Gait Discovery)</h1>
+            <span id="phaseBadge" class="text-xs px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--content)] font-medium">You = Coach</span>
+            <span id="simClock" class="text-xs font-mono tabular-nums text-[var(--muted-foreground)]">0.0s</span>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)]">
+            <strong class="text-[var(--foreground)]">Zero pre-trained gaits, zero matrix-inverse shortcuts:</strong>
+            Both 4-joint crawlers start clumsy and discover rhythmic gaits online through trial-and-error.
+            Break a leg or flip joints—relearning a new gait from scratch is genuinely slow, so recalling a saved gait from memory shines.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button id="btnQuickDemo" class="text-xs font-medium px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
+            ▶ Quick Injury Demo (60s)
+          </button>
+          <button id="btnCurriculum" class="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:opacity-85 transition cursor-pointer">
+            5-World Curriculum
+          </button>
+          <button id="btnGust" class="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:opacity-85 transition cursor-pointer">
+            ⚡ Shove
+          </button>
+          <button id="btnSpeed" class="text-xs font-mono px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:opacity-85 transition cursor-pointer">
+            1×
+          </button>
+          <button id="btnPause" class="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:opacity-85 transition cursor-pointer">
+            Pause
+          </button>
+          <button id="btnReset" class="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:opacity-85 transition cursor-pointer">
+            Reset
+          </button>
+        </div>
+      </div>
+
+      <!-- Coach Body/Terrain Picker -->
+      <div class="pt-2 border-t border-[var(--card-border)] space-y-1.5">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-xs font-medium text-[var(--muted-foreground)] mr-1">Coach — change body/terrain:</span>
+          <div id="regimeButtons" class="flex flex-wrap gap-1.5"></div>
+          <label class="text-xs flex items-center gap-1.5 ml-auto px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)] cursor-pointer select-none">
+            <input id="chkAutoGust" type="checkbox" class="accent-[var(--primary)]" />
+            <span>Random shoves</span>
+          </label>
+        </div>
+        <div id="regimeDesc" class="text-xs text-[var(--muted-foreground)]"></div>
+      </div>
+
+      <!-- Guided Track -->
+      <div id="curriculumWrap" class="hidden pt-2 border-t border-[var(--card-border)] space-y-1.5">
+        <div class="flex items-center justify-between text-xs">
+          <span id="curriculumLabel" class="font-medium">Step 1</span>
+          <span id="curriculumTimer" class="font-mono tabular-nums text-[var(--muted-foreground)]">15s left</span>
+        </div>
+        <div id="curriculumTrack" class="flex gap-1 h-2"></div>
+      </div>
+    </div>
+
+    <!-- Top Track: Memory Crawler (Wide Side-View Runway!) -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="font-semibold text-xs sm:text-sm">Memory Crawler (Soft Surprise + Boredom + Gait Shelf)</span>
+          <span id="recallBadge" class="text-xs px-2 py-0.5 rounded-full font-semibold opacity-0 transition-opacity duration-300 bg-[var(--success)] text-[var(--primary-foreground)]">
+            RECALLED GAIT
+          </span>
+          <span id="probeBadge" class="text-xs px-2 py-0.5 rounded-full font-semibold opacity-0 transition-opacity duration-200 bg-[var(--warning)] text-[var(--primary-foreground)]">
+            BODY PROBE
+          </span>
+          <span id="reconBadge" class="text-xs px-2 py-0.5 rounded-full font-semibold opacity-0 transition-opacity duration-300" style="background:#a855f7; color:#ffffff;">
+            THAWING GAIT
+          </span>
+        </div>
+        <div class="flex items-center gap-3 text-xs font-mono tabular-nums">
+          <span><span class="text-[var(--muted-foreground)]">Distance</span> <strong id="mDist" class="text-[var(--success)]">0.0 m</strong></span>
+          <span><span class="text-[var(--muted-foreground)]">Speed</span> <strong id="mSpeed">0.00 m/s</strong></span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs items-center">
+        <div id="mNarration" class="sm:col-span-1 text-xs text-[var(--foreground)] truncate">Discovering initial gait...</div>
+        <div class="flex items-center gap-1.5">
+          <span class="text-[var(--muted-foreground)]">Surprise</span>
+          <div class="flex-1 h-2 rounded-full bg-[var(--content)] overflow-hidden border border-[var(--card-border)]">
+            <div id="surpriseBar" class="h-full transition-all duration-75" style="width:0%; background:var(--success);"></div>
+          </div>
+          <span id="surpriseVal" class="font-mono tabular-nums w-8 text-right">0%</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="text-[var(--muted-foreground)]">Boredom</span>
+          <div class="flex-1 h-2 rounded-full bg-[var(--content)] overflow-hidden border border-[var(--card-border)]">
+            <div id="boredomBar" class="h-full transition-all duration-75" style="width:0%; background:#6366f1;"></div>
+          </div>
+          <span id="boredomVal" class="font-mono tabular-nums w-8 text-right">0%</span>
+        </div>
+      </div>
+
+      <div class="w-full overflow-hidden rounded-lg border border-[var(--card-border)]">
+        <canvas id="canvasMem" class="block w-full" style="height: 175px;"></canvas>
+      </div>
+    </div>
+
+    <!-- Bottom Track: Forgetful Crawler (Single Continuous Learner) -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="font-semibold text-xs sm:text-sm">Forgetful Crawler (Single Continuous Learner)</span>
+          <span class="text-xs text-[var(--muted-foreground)]">Same 7-param CPG, no gait memory</span>
+        </div>
+        <div class="flex items-center gap-3 text-xs font-mono tabular-nums">
+          <span><span class="text-[var(--muted-foreground)]">Distance</span> <strong id="sDist" class="text-[var(--success)]">0.0 m</strong></span>
+          <span><span class="text-[var(--muted-foreground)]">Speed</span> <strong id="sSpeed">0.00 m/s</strong></span>
+          <span><span class="text-[var(--muted-foreground)]">Explore σ</span> <strong id="sSigma">0.55</strong></span>
+        </div>
+      </div>
+
+      <div class="w-full overflow-hidden rounded-lg border border-[var(--card-border)]">
+        <canvas id="canvasSin" class="block w-full" style="height: 175px;"></canvas>
+      </div>
+    </div>
+
+    <!-- Gait Memory Shelf -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 sm:p-4 space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-xs sm:text-sm font-semibold">Memory Crawler's Saved Gait Library</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">
+            Each card pairs a <strong>body-proprioception fingerprint</strong> (which joints respond normally, are splinted/locked, or are reversed) with the <strong>discovered rhythmic gait</strong>.
+          </p>
+        </div>
+        <div class="text-xs font-mono tabular-nums text-[var(--muted-foreground)]">
+          <span id="shelfCount">1 / 6 gaits</span> · <span id="mRecalls">Recalls: 0</span> · <span id="mEscapes">Boredom jumps: 0</span>
+        </div>
+      </div>
+      <div id="memoryShelf" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2"></div>
+    </div>
+
+    <!-- Legend -->
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs text-[var(--muted-foreground)]">
+      <span class="flex items-center gap-1.5"><span class="inline-block w-2.5 h-2.5 rounded-full bg-[#38bdf8]"></span>Healthy Joint</span>
+      <span class="flex items-center gap-1.5"><span class="inline-block w-2.5 h-2.5 rounded-full bg-[#ef4444]"></span>Broken / Locked Splint</span>
+      <span class="flex items-center gap-1.5"><span class="inline-block w-2.5 h-2.5 rounded-full bg-[#ec4899]"></span>Reversed Joint Actuator</span>
+      <span class="flex items-center gap-1.5"><span class="inline-block w-2.5 h-2.5 rounded-full bg-[#facc15]"></span>Foot Push-Off Contact</span>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const Sim = window.LocoSim;
+      const regimes = Sim.makeRegimes();
+
+      const QUICK_DEMO_SEQ = [
+        { regimeIdx: 0, duration: 15, phase: '1. Learn: Healthy Stride (discover walking from scratch)' },
+        { regimeIdx: 2, duration: 17, phase: '2. Injury! Broken Front Leg (learn a back-leg limp)' },
+        { regimeIdx: 0, duration: 12, phase: '3. Healed! Back to Healthy (Memory recalls stride immediately)' },
+        { regimeIdx: 2, duration: 16, phase: '4. Re-Injured! Broken Front Leg AGAIN (Memory snaps to limp!)' },
+      ];
+      const FULL_CURRICULUM_SEQ = Sim.getDefaultCurriculum();
+
+      const canvasMem = document.getElementById('canvasMem');
+      const canvasSin = document.getElementById('canvasSin');
+      const ctxM = canvasMem.getContext('2d');
+      const ctxS = canvasSin.getContext('2d');
+
+      const regimeButtonsEl = document.getElementById('regimeButtons');
+      const regimeDescEl = document.getElementById('regimeDesc');
+      const phaseBadgeEl = document.getElementById('phaseBadge');
+      const simClockEl = document.getElementById('simClock');
+      const btnQuickDemo = document.getElementById('btnQuickDemo');
+      const btnCurriculum = document.getElementById('btnCurriculum');
+      const btnGust = document.getElementById('btnGust');
+      const chkAutoGust = document.getElementById('chkAutoGust');
+      const btnSpeed = document.getElementById('btnSpeed');
+      const btnPause = document.getElementById('btnPause');
+      const btnReset = document.getElementById('btnReset');
+      const curriculumWrap = document.getElementById('curriculumWrap');
+      const curriculumLabel = document.getElementById('curriculumLabel');
+      const curriculumTimer = document.getElementById('curriculumTimer');
+      const curriculumTrack = document.getElementById('curriculumTrack');
+
+      const mDistEl = document.getElementById('mDist'), mSpeedEl = document.getElementById('mSpeed');
+      const sDistEl = document.getElementById('sDist'), sSpeedEl = document.getElementById('sSpeed'), sSigmaEl = document.getElementById('sSigma');
+      const surpriseBarEl = document.getElementById('surpriseBar'), surpriseValEl = document.getElementById('surpriseVal');
+      const boredomBarEl = document.getElementById('boredomBar'), boredomValEl = document.getElementById('boredomVal');
+      const recallBadgeEl = document.getElementById('recallBadge'), probeBadgeEl = document.getElementById('probeBadge'), reconBadgeEl = document.getElementById('reconBadge');
+      const mNarrationEl = document.getElementById('mNarration');
+      const memoryShelfEl = document.getElementById('memoryShelf'), shelfCountEl = document.getElementById('shelfCount');
+      const mRecallsEl = document.getElementById('mRecalls'), mEscapesEl = document.getElementById('mEscapes');
+
+      let seedCounter = 202, regimeIdx = 0, paused = false, speedMult = 1;
+      let activeSeq = null, curStageIdx = 0, curStageElapsed = 0;
+      let gustTimer = 0, gustX = 0, gustRng = Sim.createRng(888);
+      let bodyM, bodyS, agentM, agentS, curCellEls = [];
+
+      function initSim(seed) {
+        const s = seed || seedCounter;
+        bodyM = Sim.createBody(0);
+        bodyS = Sim.createBody(0);
+        agentM = Sim.createMemoryLocomotionAgent(s);
+        agentS = Sim.createSingleLearner(s);
+        gustRng = Sim.createRng(s + 999);
+        gustTimer = 0; gustX = 0;
+        curStageIdx = 0; curStageElapsed = 0;
+        updateRegimeUI(); updateSequenceUI();
+      }
+
+      const regimeBtnEls = [];
+      regimes.forEach((r, idx) => {
+        const btn = document.createElement('button');
+        btn.className = 'text-xs px-2.5 py-1 rounded-lg border transition cursor-pointer flex items-center gap-1.5 font-medium';
+        btn.innerHTML = `<span class="inline-block w-2.5 h-2.5 rounded-full" style="background:${r.color}"></span><span>${r.short}</span>`;
+        btn.addEventListener('click', () => { activeSeq = null; regimeIdx = idx; updateRegimeUI(); updateSequenceUI(); });
+        regimeButtonsEl.appendChild(btn); regimeBtnEls.push(btn);
+      });
+
+      function rebuildTrack(seq) {
+        curriculumTrack.innerHTML = ''; curCellEls = [];
+        seq.forEach((seg) => {
+          const cell = document.createElement('div');
+          cell.className = 'flex-1 rounded-sm overflow-hidden bg-[var(--content)] border border-[var(--card-border)]';
+          const fill = document.createElement('div');
+          fill.className = 'h-full transition-all duration-100';
+          fill.style.width = '0%'; fill.style.background = regimes[seg.regimeIdx].color;
+          cell.appendChild(fill); curriculumTrack.appendChild(cell); curCellEls.push(fill);
+        });
+      }
+
+      function startSequence(seq) {
+        seedCounter += 1; initSim(seedCounter);
+        activeSeq = seq; curStageIdx = 0; curStageElapsed = 0;
+        regimeIdx = seq[0].regimeIdx; paused = false; btnPause.textContent = 'Pause';
+        rebuildTrack(seq); updateRegimeUI(); updateSequenceUI();
+      }
+
+      function updateRegimeUI() {
+        regimeDescEl.textContent = regimes[regimeIdx].desc;
+        regimeBtnEls.forEach((btn, i) => {
+          btn.style.borderColor = i === regimeIdx ? regimes[i].color : 'var(--border)';
+          btn.style.background = i === regimeIdx ? 'var(--content)' : 'transparent';
+          btn.style.boxShadow = i === regimeIdx ? `0 0 0 1px ${regimes[i].color}` : 'none';
+        });
+        if (!activeSeq) phaseBadgeEl.textContent = 'You = Coach';
+      }
+
+      function updateSequenceUI() {
+        if (!activeSeq) { curriculumWrap.classList.add('hidden'); btnQuickDemo.textContent = '▶ Quick Injury Demo (60s)'; return; }
+        curriculumWrap.classList.remove('hidden'); btnQuickDemo.textContent = '■ Stop Demo';
+        const seg = activeSeq[Math.min(curStageIdx, activeSeq.length - 1)];
+        const isRec = seg.phase.includes('Recall') || seg.phase.includes('Re-Injured') || seg.phase.includes('Healed');
+        phaseBadgeEl.textContent = isRec ? 'Recall Test!' : 'Learn Phase';
+        curriculumLabel.textContent = seg.phase;
+        curriculumTimer.textContent = `${Math.min(curStageIdx + 1, activeSeq.length)}/${activeSeq.length} · ${Math.max(0, seg.duration - curStageElapsed).toFixed(0)}s left`;
+        curCellEls.forEach((fill, i) => {
+          fill.style.width = i < curStageIdx ? '100%' : i === curStageIdx ? `${Math.min(100, (curStageElapsed / seg.duration) * 100)}%` : '0%';
+        });
+      }
+
+      function triggerGust() {
+        gustTimer = 0.35;
+        gustX = (gustRng() < 0.5 ? -1 : 1) * 5.5;
+      }
+
+      btnQuickDemo.addEventListener('click', () => {
+        if (activeSeq) { activeSeq = null; updateSequenceUI(); updateRegimeUI(); }
+        else startSequence(QUICK_DEMO_SEQ);
+      });
+      btnCurriculum.addEventListener('click', () => startSequence(FULL_CURRICULUM_SEQ));
+      btnGust.addEventListener('click', triggerGust);
+      btnSpeed.addEventListener('click', () => { speedMult = speedMult === 1 ? 2 : speedMult === 2 ? 3 : 1; btnSpeed.textContent = `${speedMult}×`; });
+      btnPause.addEventListener('click', () => { paused = !paused; btnPause.textContent = paused ? 'Resume' : 'Pause'; });
+      btnReset.addEventListener('click', () => { activeSeq = null; seedCounter += 1; initSim(seedCounter); });
+
+      function tickOnce() {
+        if (activeSeq) {
+          const seg = activeSeq[curStageIdx];
+          curStageElapsed += Sim.DT;
+          if (curStageElapsed >= seg.duration) {
+            curStageElapsed = 0; curStageIdx += 1;
+            if (curStageIdx >= activeSeq.length) {
+              activeSeq = null; phaseBadgeEl.textContent = 'Demo Finished'; updateSequenceUI();
+            } else {
+              regimeIdx = activeSeq[curStageIdx].regimeIdx; updateRegimeUI();
+            }
+          }
+        }
+        if (gustTimer > 0) { gustTimer -= Sim.DT; if (gustTimer <= 0) gustX = 0; }
+        else if (chkAutoGust.checked && gustRng() < Sim.DT / 6.5) triggerGust();
+
+        const regime = regimes[regimeIdx];
+        const uM = agentM.act(bodyM);
+        const rM = Sim.stepBody(bodyM, regime, uM, gustX);
+        agentM.observe(bodyM, rM);
+
+        const uS = agentS.act(bodyS);
+        const rS = Sim.stepBody(bodyS, regime, uS, gustX);
+        agentS.observe(bodyS, rS);
+      }
+
+      function getThemeColors() {
+        const isLight = document.documentElement.classList.contains('light') ||
+          (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches && !document.documentElement.classList.contains('dark'));
+        const cs = getComputedStyle(document.documentElement);
+        return {
+          isLight,
+          bg: cs.getPropertyValue('--content').trim() || (isLight ? '#f8fafc' : '#0f172a'),
+          fg: cs.getPropertyValue('--foreground').trim() || (isLight ? '#0f172a' : '#f1f5f9'),
+          muted: cs.getPropertyValue('--muted-foreground').trim() || (isLight ? '#475569' : '#94a3b8'),
+        };
+      }
+
+      function sizeCanvas(canvas) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const rect = canvas.getBoundingClientRect();
+        const w = Math.max(260, Math.round(rect.width)), h = 175;
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+          canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+        }
+        return { w, h, dpr };
+      }
+
+      function drawRunway(canvas, ctx, body, tel, regime, colors) {
+        const { w, h, dpr } = sizeCanvas(canvas);
+        ctx.save(); ctx.scale(dpr, dpr);
+
+        const scale = 105; // pixels per meter
+        const groundY = h - 30;
+        const camX = body.comX; // camera smoothly follows robot!
+        const toX = (wx) => w * 0.42 + (wx - camX) * scale;
+        const toY = (wy) => groundY - wy * scale;
+
+        // Sky / background
+        ctx.fillStyle = colors.bg;
+        ctx.fillRect(0, 0, w, h);
+
+        // Slight visual slope tilt for uphill heavy regime
+        ctx.save();
+        if (regime.slope > 0.01) {
+          ctx.translate(w * 0.42, groundY);
+          ctx.rotate(-regime.slope * 0.85);
+          ctx.translate(-w * 0.42, -groundY);
+        }
+
+        // Ground strip
+        ctx.fillStyle = colors.isLight ? 'rgba(15, 23, 42, 0.06)' : 'rgba(248, 250, 252, 0.06)';
+        ctx.fillRect(-100, groundY, w + 200, h - groundY + 80);
+        ctx.strokeStyle = regime.color;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(-100, groundY); ctx.lineTo(w + 200, groundY); ctx.stroke();
+
+        // Scrolling meter ruler ticks & flags
+        const minM = Math.floor(camX - (w / scale) * 0.7) - 1;
+        const maxM = Math.ceil(camX + (w / scale) * 0.8) + 1;
+        ctx.font = '600 10px ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        for (let m = minM; m <= maxM; m++) {
+          const mx = toX(m);
+          ctx.strokeStyle = colors.isLight ? 'rgba(15,23,42,0.18)' : 'rgba(248,250,252,0.18)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.moveTo(mx, groundY); ctx.lineTo(mx, groundY + 8); ctx.stroke();
+          ctx.fillStyle = colors.muted;
+          ctx.fillText(`${m}m`, mx, groundY + 10);
+
+          // Half-meter tick
+          const hx = toX(m + 0.5);
+          ctx.beginPath(); ctx.moveTo(hx, groundY); ctx.lineTo(hx, groundY + 4); ctx.stroke();
+        }
+
+        // Center-of-mass motion trail
+        if (body.trail.length > 1) {
+          ctx.beginPath();
+          body.trail.forEach((pt, i) => i === 0 ? ctx.moveTo(toX(pt[0]), toY(pt[1])) : ctx.lineTo(toX(pt[0]), toY(pt[1])));
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+
+        // Draw Articulated Skeleton!
+        // pts: 0=BackHip, 1=FrontShoulder, 2=BackKnee, 3=BackFoot, 4=FrontKnee, 5=FrontFoot
+        const p = body.pts.map((pt) => ({ x: toX(pt.x), y: toY(pt.y) }));
+
+        const drawLimb = (a, b, isBroken, isFlipped, width) => {
+          ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+          ctx.strokeStyle = isBroken ? '#ef4444' : isFlipped ? '#ec4899' : (colors.isLight ? '#334155' : '#cbd5e1');
+          ctx.lineWidth = width;
+          ctx.stroke();
+          // Broken splint cross-hatch
+          if (isBroken) {
+            ctx.setLineDash([4, 3]);
+            ctx.strokeStyle = '#fca5a5';
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+            ctx.setLineDash([]);
+          }
+        };
+
+        // Back leg (drawn slightly behind torso)
+        drawLimb(p[0], p[2], regime.jointLocked[0], regime.jointInvert[0] < 0, 7);
+        drawLimb(p[2], p[3], regime.jointLocked[1], regime.jointInvert[1] < 0, 5.5);
+
+        // Front leg
+        drawLimb(p[1], p[4], regime.jointLocked[2], regime.jointInvert[2] < 0, 7);
+        drawLimb(p[4], p[5], regime.jointLocked[3], regime.jointInvert[3] < 0, 5.5);
+
+        // Torso beam
+        ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(p[0].x, p[0].y); ctx.lineTo(p[1].x, p[1].y);
+        ctx.strokeStyle = tel.reconsolidating ? '#a855f7' : tel.boredom > 0.45 ? '#6366f1' : '#0284c7';
+        ctx.lineWidth = 14;
+        ctx.stroke();
+        ctx.strokeStyle = colors.isLight ? '#0f172a' : '#f8fafc';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        // Forward-facing robot head/eye at front shoulder (so direction is unmistakable!)
+        const tAng = Math.atan2(p[1].y - p[0].y, p[1].x - p[0].x);
+        ctx.save();
+        ctx.translate(p[1].x, p[1].y);
+        ctx.rotate(tAng);
+        ctx.fillStyle = '#0284c7';
+        ctx.beginPath(); ctx.arc(7, -6, 9, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = colors.isLight ? '#0f172a' : '#f8fafc'; ctx.lineWidth = 1.6; ctx.stroke();
+        // Eye looking right (forward!)
+        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(11, -7, 3.2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(12.2, -7, 1.5, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+
+        // Joint pins (color-coded: cyan=healthy, red=broken/locked, pink=flipped)
+        const drawJointPin = (pt, jIdx) => {
+          const broken = regime.jointLocked[jIdx];
+          const flipped = regime.jointInvert[jIdx] < 0;
+          ctx.beginPath(); ctx.arc(pt.x, pt.y, 5, 0, Math.PI * 2);
+          ctx.fillStyle = broken ? '#ef4444' : flipped ? '#ec4899' : '#38bdf8';
+          ctx.fill();
+          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke();
+        };
+        drawJointPin(p[0], 0); // Back Hip
+        drawJointPin(p[2], 1); // Back Knee
+        drawJointPin(p[1], 2); // Front Hip
+        drawJointPin(p[4], 3); // Front Knee
+
+        // Rubber feet (glow gold on ground push-off contact!)
+        const drawFoot = (pt, inContact) => {
+          ctx.beginPath(); ctx.arc(pt.x, pt.y, 5.5, 0, Math.PI * 2);
+          ctx.fillStyle = inContact ? '#facc15' : (colors.isLight ? '#1e293b' : '#e2e8f0');
+          ctx.fill();
+          if (inContact) {
+            ctx.beginPath(); ctx.arc(pt.x, pt.y, 9.5, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(250, 204, 21, 0.55)'; ctx.lineWidth = 2; ctx.stroke();
+          }
+        };
+        drawFoot(p[3], body.footContacts[0]);
+        drawFoot(p[5], body.footContacts[1]);
+
+        // Surprise / Boredom halo around torso center
+        const comPx = 0.5 * (p[0].x + p[1].x), comPy = 0.5 * (p[0].y + p[1].y);
+        if (tel.probing) {
+          ctx.beginPath(); ctx.arc(comPx, comPy, 44, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(245, 158, 11, 0.8)'; ctx.setLineDash([5, 4]); ctx.lineWidth = 2.5; ctx.stroke(); ctx.setLineDash([]);
+        } else if (tel.boredom > 0.40) {
+          ctx.beginPath(); ctx.arc(comPx, comPy, 40 + 8 * tel.boredom, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(99, 102, 241, ${0.4 + 0.5 * tel.boredom})`; ctx.lineWidth = 2.2; ctx.stroke();
+        }
+
+        ctx.restore(); // undo slope tilt
+
+        // Shove/Gust arrows
+        if (gustTimer > 0) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(250, 204, 21, 0.7)'; ctx.lineWidth = 2.2;
+          const dir = gustX >= 0 ? 1 : -1;
+          for (let i = 0; i < 5; i++) {
+            const gy = 25 + i * 26;
+            const gx = ((body.t * 320 * dir + i * 130) % w + w) % w;
+            ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx + dir * 32, gy); ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      function renderTelemetry() {
+        const telM = agentM.getTelemetry();
+        const telS = agentS.getTelemetry();
+
+        simClockEl.textContent = `${bodyM.t.toFixed(1)}s`;
+        mDistEl.textContent = `${bodyM.totalDist.toFixed(1)} m`;
+        mSpeedEl.textContent = `${bodyM.vx.toFixed(2)} m/s`;
+        sDistEl.textContent = `${bodyS.totalDist.toFixed(1)} m`;
+        sSpeedEl.textContent = `${bodyS.vx.toFixed(2)} m/s`;
+        sSigmaEl.textContent = telS.sigma.toFixed(2);
+
+        const surpPct = Math.round(telM.surprise * 100);
+        surpriseBarEl.style.width = `${surpPct}%`;
+        surpriseBarEl.style.background = telM.surprise > 0.6 ? 'var(--error)' : telM.surprise > 0.28 ? 'var(--warning)' : 'var(--success)';
+        surpriseValEl.textContent = `${surpPct}%`;
+
+        const boredPct = Math.round(telM.boredom * 100);
+        boredomBarEl.style.width = `${boredPct}%`;
+        boredomValEl.textContent = `${boredPct}%`;
+
+        recallBadgeEl.style.opacity = telM.lastRecallFlash > 0.08 ? '1' : '0';
+        probeBadgeEl.style.opacity = telM.probing ? '1' : '0';
+        reconBadgeEl.style.opacity = telM.lastReconFlash > 0.08 ? '1' : '0';
+
+        const activeSlot = telM.slots[telM.activeIdx];
+        if (telM.probing) mNarrationEl.textContent = 'Body-check probe: wiggling all 4 joints to sense injury/polarity...';
+        else if (telM.lastRecallFlash > 0.15) mNarrationEl.textContent = `Recalled Gait #${telM.activeIdx + 1} (${Sim.describeGaitSlot(activeSlot)})!`;
+        else if (telM.reconsolidating) mNarrationEl.textContent = 'Bored on slow locked gait → thawing plasticity to improve stride!';
+        else if (telM.boredom > 0.45) mNarrationEl.textContent = 'Bored (low forward speed) → widening gait search & flipping phase!';
+        else if (activeSlot.maturity > 0.65) mNarrationEl.textContent = `Running locked Gait #${telM.activeIdx + 1}: ${Sim.describeGaitSlot(activeSlot)}`;
+        else mNarrationEl.textContent = `Exploring Gait #${telM.activeIdx + 1} (σ=${telM.sigma.toFixed(2)})...`;
+
+        shelfCountEl.textContent = `${telM.archiveSize} / 6 gaits`;
+        mRecallsEl.textContent = `Recalls: ${telM.recalls}`;
+        mEscapesEl.textContent = `Boredom jumps: ${telM.escapes}`;
+
+        let html = '';
+        for (let i = 0; i < 6; i++) {
+          const s = telM.slots[i];
+          if (!s) {
+            html += `<div class="rounded-lg border border-dashed border-[var(--card-border)] p-2 opacity-45 flex flex-col justify-between min-h-[74px]"><div class="text-xs font-mono text-[var(--muted-foreground)]">Gait #${i + 1}</div><div class="text-xs text-[var(--muted-foreground)]">Empty</div></div>`;
+            continue;
+          }
+          const respPct = Math.round((telM.responsibilities[i] || 0) * 100);
+          const matPct = Math.round(s.maturity * 100);
+          const isTop = i === telM.activeIdx;
+          const tag = Sim.describeGaitSlot(s);
+          const status = (isTop && telM.reconsolidating) ? 'Thawing' : s.maturity > 0.65 ? 'Locked' : s.maturity > 0.25 ? 'Settling' : 'Learning';
+          html += `
+            <div class="rounded-lg border p-2 space-y-1.5 transition-colors min-w-0" style="border-color:${isTop ? s.color : 'var(--card-border)'}; background:${isTop ? 'var(--content)' : 'transparent'};">
+              <div class="flex items-center justify-between gap-1 text-xs">
+                <span class="flex items-center gap-1.5 font-mono font-semibold truncate"><span class="inline-block w-2 h-2 rounded-full shrink-0" style="background:${s.color}"></span>#${i + 1}</span>
+                <span class="font-mono tabular-nums text-[var(--muted-foreground)]">${respPct}%</span>
+              </div>
+              <div class="text-xs font-medium truncate" title="${tag}">${tag}</div>
+              <div class="space-y-1">
+                <div class="h-1.5 rounded-full bg-[var(--background)] overflow-hidden"><div class="h-full" style="width:${respPct}%; background:${s.color};"></div></div>
+                <div class="flex items-center justify-between text-xs text-[var(--muted-foreground)]"><span>${status}</span><span class="font-mono tabular-nums">${matPct}%</span></div>
+              </div>
+            </div>`;
+        }
+        memoryShelfEl.innerHTML = html;
+      }
+
+      function renderAll() {
+        const colors = getThemeColors(), regime = regimes[regimeIdx];
+        drawRunway(canvasMem, ctxM, bodyM, agentM.getTelemetry(), regime, colors);
+        drawRunway(canvasSin, ctxS, bodyS, agentS.getTelemetry(), regime, colors);
+      }
+
+      let frame = 0;
+      function loop() {
+        if (!paused) for (let k = 0; k < speedMult; k++) tickOnce();
+        renderAll();
+        if (++frame % 4 === 0) { renderTelemetry(); if (activeSeq) updateSequenceUI(); }
+        requestAnimationFrame(loop);
+      }
+
+      window.addEventListener('themechange', renderAll);
+      window.addEventListener('resize', renderAll);
+      initSim(seedCounter); renderTelemetry(); requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

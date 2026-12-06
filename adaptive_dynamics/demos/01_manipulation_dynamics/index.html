@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Demo 01 — Robot Pushing Box Under Changing Physics</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <script src="./sim.js"></script>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-6xl mx-auto p-3 sm:p-4 space-y-3 min-w-0">
+
+    <!-- Plain-English Setup & Coach Controls -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 sm:p-4 space-y-3">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="space-y-1 min-w-0 max-w-2xl">
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-sm sm:text-base font-semibold tracking-tight">01 · Robot Manipulation Under Changing Physics</h1>
+            <span id="phaseBadge" class="text-xs px-2 py-0.5 rounded-full border border-[var(--border)] bg-[var(--content)] font-medium">You = Coach</span>
+            <span id="simClock" class="text-xs font-mono tabular-nums text-[var(--muted-foreground)]">0.0s</span>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)]">
+            <strong class="text-[var(--foreground)]">Who is who:</strong>
+            The <strong class="text-[#38bdf8]">blue Robot</strong> is the autonomous agent trying to push the <strong class="text-[#f59e0b]">square Box</strong> into the <strong class="text-[#10b981]">green Drop Zone</strong> (avoiding red Hazards).
+            <strong class="text-[var(--foreground)]">You are the Coach</strong> — swap the box/floor physics below and watch how the Robot changes its pushing strategy on its own.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button id="btnQuickDemo" class="text-xs font-medium px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
+            ▶ Quick A/B Demo (45s)
+          </button>
+          <button id="btnCurriculum" class="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:opacity-85 transition cursor-pointer">
+            Full 5-World Curriculum
+          </button>
+          <button id="btnGust" class="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:opacity-85 transition cursor-pointer">
+            ⚡ Shove / Gust
+          </button>
+          <button id="btnSpeed" class="text-xs font-mono px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:opacity-85 transition cursor-pointer">
+            1×
+          </button>
+          <button id="btnPause" class="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:opacity-85 transition cursor-pointer">
+            Pause
+          </button>
+          <button id="btnReset" class="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:opacity-85 transition cursor-pointer">
+            Reset
+          </button>
+        </div>
+      </div>
+
+      <!-- Coach Physics Picker -->
+      <div class="pt-2 border-t border-[var(--card-border)] space-y-1.5">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-xs font-medium text-[var(--muted-foreground)] mr-1">Coach — pick active physics:</span>
+          <div id="regimeButtons" class="flex flex-wrap gap-1.5"></div>
+          <label class="text-xs flex items-center gap-1.5 ml-auto px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)] cursor-pointer select-none">
+            <input id="chkAutoGust" type="checkbox" class="accent-[var(--primary)]" />
+            <span>Random gusts</span>
+          </label>
+        </div>
+        <div id="regimeDesc" class="text-xs text-[var(--muted-foreground)]"></div>
+      </div>
+
+      <!-- Guided Sequence Progress Bar -->
+      <div id="curriculumWrap" class="hidden pt-2 border-t border-[var(--card-border)] space-y-1.5">
+        <div class="flex items-center justify-between text-xs">
+          <span id="curriculumLabel" class="font-medium">Step 1</span>
+          <span id="curriculumTimer" class="font-mono tabular-nums text-[var(--muted-foreground)]">12s left</span>
+        </div>
+        <div id="curriculumTrack" class="flex gap-1 h-2"></div>
+      </div>
+    </div>
+
+    <!-- Side-by-Side Twin Arenas -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+
+      <!-- Left: Memory Robot -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2 min-w-0">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="font-semibold text-xs sm:text-sm">Memory Robot (Soft Surprise)</span>
+            <span id="recallBadge" class="text-xs px-2 py-0.5 rounded-full font-semibold opacity-0 transition-opacity duration-300 bg-[var(--success)] text-[var(--primary-foreground)]">
+              RECALLED SKILL
+            </span>
+          </div>
+          <div class="flex items-center gap-3 text-xs font-mono tabular-nums">
+            <span><span class="text-[var(--muted-foreground)]">Deliveries</span> <strong id="mGoals" class="text-[var(--success)]">0</strong></span>
+            <span><span class="text-[var(--muted-foreground)]">Crashes</span> <strong id="mCrashes" class="text-[var(--error)]">0</strong></span>
+          </div>
+        </div>
+
+        <!-- Plain-English live narration -->
+        <div id="mNarration" class="text-xs px-2.5 py-1.5 rounded-lg bg-[var(--content)] border border-[var(--card-border)] text-[var(--foreground)] min-h-[32px] flex items-center">
+          Pushing the box straight from behind toward the Drop Zone.
+        </div>
+
+        <!-- Soft Surprise Gauge -->
+        <div class="flex items-center gap-2 text-xs">
+          <span class="text-[var(--muted-foreground)] whitespace-nowrap">Surprise (confusion)</span>
+          <div class="flex-1 h-2 rounded-full bg-[var(--content)] overflow-hidden border border-[var(--card-border)]">
+            <div id="surpriseBar" class="h-full transition-all duration-75" style="width: 0%; background: var(--success);"></div>
+          </div>
+          <span id="surpriseVal" class="font-mono tabular-nums w-9 text-right">0%</span>
+        </div>
+
+        <div class="relative w-full overflow-hidden rounded-lg border border-[var(--card-border)]">
+          <canvas id="canvasMosaic" class="block w-full" style="aspect-ratio: 3 / 2;"></canvas>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-[var(--muted-foreground)] pt-0.5">
+          <span id="mModelSummary">Thinks physics is: Normal</span>
+          <span id="mTrueHint">Using Memory #1</span>
+        </div>
+      </div>
+
+      <!-- Right: Forgetful Robot -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2 min-w-0">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="font-semibold text-xs sm:text-sm">Forgetful Robot (Single Model)</span>
+          </div>
+          <div class="flex items-center gap-3 text-xs font-mono tabular-nums">
+            <span><span class="text-[var(--muted-foreground)]">Deliveries</span> <strong id="sGoals" class="text-[var(--success)]">0</strong></span>
+            <span><span class="text-[var(--muted-foreground)]">Crashes</span> <strong id="sCrashes" class="text-[var(--error)]">0</strong></span>
+          </div>
+        </div>
+
+        <!-- Plain-English live narration -->
+        <div id="sNarration" class="text-xs px-2.5 py-1.5 rounded-lg bg-[var(--content)] border border-[var(--card-border)] text-[var(--muted-foreground)] min-h-[32px] flex items-center">
+          Continuously overwriting one model — forgets old box physics after switching.
+        </div>
+
+        <!-- Continuous Plasticity Bar -->
+        <div class="flex items-center gap-2 text-xs">
+          <span class="text-[var(--muted-foreground)] whitespace-nowrap">Always overwriting</span>
+          <div class="flex-1 h-2 rounded-full bg-[var(--content)] overflow-hidden border border-[var(--card-border)]">
+            <div class="h-full opacity-60" style="width: 100%; background: var(--muted-foreground);"></div>
+          </div>
+          <span class="font-mono tabular-nums w-9 text-right text-[var(--muted-foreground)]">100%</span>
+        </div>
+
+        <div class="relative w-full overflow-hidden rounded-lg border border-[var(--card-border)]">
+          <canvas id="canvasSingle" class="block w-full" style="aspect-ratio: 3 / 2;"></canvas>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-[var(--muted-foreground)] pt-0.5">
+          <span id="sModelSummary">Thinks physics is: Normal</span>
+          <span>No memory shelf</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Memory Robot's Saved Physics / Skill Shelf -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 sm:p-4 space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-xs sm:text-sm font-semibold">Memory Robot's Learned Physics Library</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">
+            Each card is a physics model learned from experience. Once a card reaches <strong>Locked</strong>, switching to a new box spawns a new card instead of erasing the old one.
+          </p>
+        </div>
+        <div class="text-xs font-mono tabular-nums text-[var(--muted-foreground)]">
+          <span id="shelfCount">1 / 6 cards</span> · <span id="mRecalls">Recalls: 0</span>
+        </div>
+      </div>
+      <div id="memoryShelf" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2"></div>
+    </div>
+
+  </div>
+
+  <script>
+    (function () {
+      const Sim = window.ManipSim;
+      const regimes = Sim.makeRegimes();
+
+      const FRIENDLY_NAMES = [
+        'Normal Box',
+        'Crooked Wheels (+68°)',
+        'Bungee-Tethered Box',
+        'Icy Floor + Drift',
+        'Reversed Controls',
+      ];
+      const FRIENDLY_DESCS = [
+        'Normal Box: slides straight where pushed. Robot pushes directly from behind.',
+        'Crooked Wheels (+68°): pushing straight makes the box veer 68° sideways! Watch the robot learn to swing around to the side and push at an angle.',
+        'Bungee-Tethered Box: an elastic cord pulls the box back toward the purple pin. Robot must lean and push hard against the pull.',
+        'Icy Floor + Drift: ultra-slippery surface with sideways drift. Hard pushes overshoot into hazards; robot switches to gentle taps and braking.',
+        'Reversed Controls: the robot\'s own motors are inverted (left↔right, up↔down) AND the box skews -55°!',
+      ];
+
+      const QUICK_DEMO_SEQ = [
+        { regimeIdx: 0, duration: 11, phase: '1. Learn: Normal Box (both push straight)' },
+        { regimeIdx: 1, duration: 15, phase: '2. Learn: Crooked Wheels (+68° — watch robot learn side-push!)' },
+        { regimeIdx: 0, duration: 10, phase: '3. Return: Normal Box (Forgetful overwrites Crooked Wheels)' },
+        { regimeIdx: 1, duration: 14, phase: '4. Pop Quiz: Crooked Wheels AGAIN (Memory recalls side-push!)' },
+      ];
+      const FULL_CURRICULUM_SEQ = Sim.getDefaultCurriculum();
+
+      const canvasMosaic = document.getElementById('canvasMosaic');
+      const canvasSingle = document.getElementById('canvasSingle');
+      const ctxM = canvasMosaic.getContext('2d');
+      const ctxS = canvasSingle.getContext('2d');
+
+      const regimeButtonsEl = document.getElementById('regimeButtons');
+      const regimeDescEl = document.getElementById('regimeDesc');
+      const phaseBadgeEl = document.getElementById('phaseBadge');
+      const simClockEl = document.getElementById('simClock');
+      const btnQuickDemo = document.getElementById('btnQuickDemo');
+      const btnCurriculum = document.getElementById('btnCurriculum');
+      const btnGust = document.getElementById('btnGust');
+      const chkAutoGust = document.getElementById('chkAutoGust');
+      const btnSpeed = document.getElementById('btnSpeed');
+      const btnPause = document.getElementById('btnPause');
+      const btnReset = document.getElementById('btnReset');
+      const curriculumWrap = document.getElementById('curriculumWrap');
+      const curriculumLabel = document.getElementById('curriculumLabel');
+      const curriculumTimer = document.getElementById('curriculumTimer');
+      const curriculumTrack = document.getElementById('curriculumTrack');
+
+      const mGoalsEl = document.getElementById('mGoals');
+      const mCrashesEl = document.getElementById('mCrashes');
+      const mRecallsEl = document.getElementById('mRecalls');
+      const sGoalsEl = document.getElementById('sGoals');
+      const sCrashesEl = document.getElementById('sCrashes');
+      const surpriseBarEl = document.getElementById('surpriseBar');
+      const surpriseValEl = document.getElementById('surpriseVal');
+      const recallBadgeEl = document.getElementById('recallBadge');
+      const mModelSummaryEl = document.getElementById('mModelSummary');
+      const mTrueHintEl = document.getElementById('mTrueHint');
+      const sModelSummaryEl = document.getElementById('sModelSummary');
+      const mNarrationEl = document.getElementById('mNarration');
+      const sNarrationEl = document.getElementById('sNarration');
+      const memoryShelfEl = document.getElementById('memoryShelf');
+      const shelfCountEl = document.getElementById('shelfCount');
+
+      let seedCounter = 104;
+      let regimeIdx = 0;
+      let paused = false;
+      let speedMult = 1;
+      let activeSeq = null;
+      let curStageIdx = 0;
+      let curStageElapsed = 0;
+      let gustTimer = 0;
+      let gustObj = [0, 0];
+      let gustAg = [0, 0];
+      let gustRng = Sim.createRng(777);
+      let tasksM, tasksS, worldM, worldS, agentM, agentS;
+      let curCellEls = [];
+
+      function initSim(newSeed) {
+        const seed = newSeed || seedCounter;
+        tasksM = Sim.createTaskStream(seed);
+        tasksS = Sim.createTaskStream(seed);
+        gustRng = Sim.createRng(seed + 555);
+        const initGoal = tasksM.nextGoal(-0.58, 0.0);
+        tasksS.nextGoal(-0.58, 0.0);
+        worldM = Sim.createWorld(tasksM.hazards, initGoal);
+        worldS = Sim.createWorld(tasksS.hazards, initGoal);
+        agentM = Sim.createSoftMosaicAgent();
+        agentS = Sim.createSingleFastAgent();
+        gustTimer = 0; gustObj = [0, 0]; gustAg = [0, 0];
+        curStageIdx = 0; curStageElapsed = 0;
+        updateRegimeUI();
+        updateSequenceUI();
+      }
+
+      const regimeBtnEls = [];
+      regimes.forEach((r, idx) => {
+        const btn = document.createElement('button');
+        btn.className = 'text-xs px-2.5 py-1 rounded-lg border transition cursor-pointer flex items-center gap-1.5 font-medium';
+        btn.innerHTML = `<span class="inline-block w-2.5 h-2.5 rounded-sm" style="background:${r.color}"></span><span>${FRIENDLY_NAMES[idx]}</span>`;
+        btn.addEventListener('click', () => {
+          activeSeq = null;
+          regimeIdx = idx;
+          updateRegimeUI();
+          updateSequenceUI();
+        });
+        regimeButtonsEl.appendChild(btn);
+        regimeBtnEls.push(btn);
+      });
+
+      function rebuildTrack(seq) {
+        curriculumTrack.innerHTML = '';
+        curCellEls = [];
+        seq.forEach((seg) => {
+          const cell = document.createElement('div');
+          cell.className = 'flex-1 rounded-sm overflow-hidden bg-[var(--content)] border border-[var(--card-border)]';
+          cell.title = seg.phase;
+          const fill = document.createElement('div');
+          fill.className = 'h-full transition-all duration-100';
+          fill.style.width = '0%';
+          fill.style.background = regimes[seg.regimeIdx].color;
+          cell.appendChild(fill);
+          curriculumTrack.appendChild(cell);
+          curCellEls.push(fill);
+        });
+      }
+
+      function startSequence(seq) {
+        seedCounter += 1;
+        initSim(seedCounter);
+        activeSeq = seq;
+        curStageIdx = 0;
+        curStageElapsed = 0;
+        regimeIdx = seq[0].regimeIdx;
+        paused = false;
+        btnPause.textContent = 'Pause';
+        rebuildTrack(seq);
+        updateRegimeUI();
+        updateSequenceUI();
+      }
+
+      function updateRegimeUI() {
+        regimeDescEl.textContent = FRIENDLY_DESCS[regimeIdx];
+        regimeBtnEls.forEach((btn, i) => {
+          if (i === regimeIdx) {
+            btn.style.borderColor = regimes[i].color;
+            btn.style.background = 'var(--content)';
+            btn.style.boxShadow = `0 0 0 1px ${regimes[i].color}`;
+          } else {
+            btn.style.borderColor = 'var(--border)';
+            btn.style.background = 'transparent';
+            btn.style.boxShadow = 'none';
+          }
+        });
+        if (!activeSeq) phaseBadgeEl.textContent = 'You = Coach';
+      }
+
+      function updateSequenceUI() {
+        if (!activeSeq) {
+          curriculumWrap.classList.add('hidden');
+          btnQuickDemo.textContent = '▶ Quick A/B Demo (45s)';
+          return;
+        }
+        curriculumWrap.classList.remove('hidden');
+        btnQuickDemo.textContent = '■ Stop Guided Demo';
+        const seg = activeSeq[Math.min(curStageIdx, activeSeq.length - 1)];
+        const isRecall = seg.phase.includes('Recall') || seg.phase.includes('Pop Quiz');
+        phaseBadgeEl.textContent = isRecall ? 'Pop-Quiz Recall!' : 'Guided Coaching';
+        curriculumLabel.textContent = seg.phase;
+        curriculumTimer.textContent = `${Math.min(curStageIdx + 1, activeSeq.length)}/${activeSeq.length} · ${Math.max(0, seg.duration - curStageElapsed).toFixed(0)}s left`;
+        curCellEls.forEach((fill, i) => {
+          fill.style.width = i < curStageIdx ? '100%' : i === curStageIdx ? `${Math.min(100, (curStageElapsed / seg.duration) * 100)}%` : '0%';
+        });
+      }
+
+      function triggerGust() {
+        gustTimer = 0.36;
+        const ang = gustRng() * Math.PI * 2;
+        gustObj = [Math.cos(ang) * 4.8, Math.sin(ang) * 4.8];
+        gustAg = [Math.cos(ang + 1.0) * 4.2, Math.sin(ang + 1.0) * 4.2];
+      }
+
+      btnQuickDemo.addEventListener('click', () => {
+        if (activeSeq) { activeSeq = null; updateSequenceUI(); updateRegimeUI(); }
+        else startSequence(QUICK_DEMO_SEQ);
+      });
+      btnCurriculum.addEventListener('click', () => startSequence(FULL_CURRICULUM_SEQ));
+      btnGust.addEventListener('click', triggerGust);
+      btnSpeed.addEventListener('click', () => {
+        speedMult = speedMult === 1 ? 2 : speedMult === 2 ? 3 : 1;
+        btnSpeed.textContent = `${speedMult}×`;
+      });
+      btnPause.addEventListener('click', () => {
+        paused = !paused;
+        btnPause.textContent = paused ? 'Resume' : 'Pause';
+      });
+      btnReset.addEventListener('click', () => {
+        activeSeq = null;
+        seedCounter += 1;
+        initSim(seedCounter);
+      });
+
+      function tickOnce() {
+        if (activeSeq) {
+          const seg = activeSeq[curStageIdx];
+          curStageElapsed += Sim.DT;
+          if (curStageElapsed >= seg.duration) {
+            curStageElapsed = 0;
+            curStageIdx += 1;
+            if (curStageIdx >= activeSeq.length) {
+              activeSeq = null;
+              phaseBadgeEl.textContent = 'Demo Finished';
+              updateSequenceUI();
+            } else {
+              regimeIdx = activeSeq[curStageIdx].regimeIdx;
+              updateRegimeUI();
+            }
+          }
+        }
+        if (gustTimer > 0) {
+          gustTimer -= Sim.DT;
+          if (gustTimer <= 0) { gustObj = [0, 0]; gustAg = [0, 0]; }
+        } else if (chkAutoGust.checked && gustRng() < Sim.DT / 6.5) triggerGust();
+
+        const regime = regimes[regimeIdx];
+        for (const [agent, world, nextGoal] of [[agentM, worldM, tasksM.nextGoal], [agentS, worldS, tasksS.nextGoal]]) {
+          const preVqx = world.vqx, preVqy = world.vqy, prePx = world.px, prePy = world.py, preVpx = world.vpx, preVpy = world.vpy;
+          const u = agent.act(world);
+          const res = Sim.stepWorld(world, regime, u, gustObj, gustAg, nextGoal);
+          agent.observe({
+            ux: u[0], uy: u[1], vqx: preVqx, vqy: preVqy, px: prePx, py: prePy, vpx: preVpx, vpy: preVpy,
+            fn: res.fn, nx: res.nx, ny: res.ny, aqx: res.aqx, aqy: res.aqy, apx: res.apx, apy: res.apy,
+          });
+        }
+      }
+
+      function getCanvasColors() {
+        const isLight = document.documentElement.classList.contains('light') ||
+          (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches && !document.documentElement.classList.contains('dark'));
+        const cs = getComputedStyle(document.documentElement);
+        return {
+          isLight,
+          bg: cs.getPropertyValue('--content').trim() || (isLight ? '#f8fafc' : '#0f172a'),
+          fg: cs.getPropertyValue('--foreground').trim() || (isLight ? '#0f172a' : '#f1f5f9'),
+          muted: cs.getPropertyValue('--muted-foreground').trim() || (isLight ? '#475569' : '#94a3b8'),
+        };
+      }
+
+      function sizeCanvas(canvas) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const rect = canvas.getBoundingClientRect();
+        const w = Math.max(240, Math.round(rect.width)), h = Math.max(160, Math.round(w * (2 / 3)));
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+          canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+        }
+        return { w, h, dpr };
+      }
+
+      function roundRectPath(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+      }
+
+      function drawArena(canvas, ctx, world, agent, regime, surprise, colors) {
+        const { w, h, dpr } = sizeCanvas(canvas);
+        ctx.save(); ctx.scale(dpr, dpr);
+        const pad = 12;
+        const scale = Math.min((w - pad * 2) / (Sim.ARENA_X * 2), (h - pad * 2) / (Sim.ARENA_Y * 2));
+        const cx = w / 2, cy = h / 2;
+        const toX = (x) => cx + x * scale, toY = (y) => cy - y * scale;
+
+        ctx.fillStyle = colors.bg; ctx.fillRect(0, 0, w, h);
+        if (regime.id === 'ice') {
+          ctx.fillStyle = colors.isLight ? 'rgba(6, 182, 212, 0.09)' : 'rgba(6, 182, 212, 0.13)';
+          ctx.fillRect(0, 0, w, h);
+        }
+
+        // Subtle floor grid
+        ctx.strokeStyle = colors.isLight ? 'rgba(15, 23, 42, 0.05)' : 'rgba(248, 250, 252, 0.05)';
+        ctx.lineWidth = 1;
+        for (let gx = -1.5; gx <= 1.51; gx += 0.5) { ctx.beginPath(); ctx.moveTo(toX(gx), toY(-Sim.ARENA_Y)); ctx.lineTo(toX(gx), toY(Sim.ARENA_Y)); ctx.stroke(); }
+        for (let gy = -1.0; gy <= 1.01; gy += 0.5) { ctx.beginPath(); ctx.moveTo(toX(-Sim.ARENA_X), toY(gy)); ctx.lineTo(toX(Sim.ARENA_X), toY(gy)); ctx.stroke(); }
+
+        // Tabletop inner bumper rail (box workspace)
+        ctx.save(); ctx.setLineDash([5, 4]);
+        ctx.strokeStyle = colors.isLight ? 'rgba(100,116,139,0.35)' : 'rgba(148,163,184,0.28)';
+        ctx.lineWidth = 1.25;
+        ctx.strokeRect(toX(-Sim.OBJ_LIM_X), toY(Sim.OBJ_LIM_Y), Sim.OBJ_LIM_X * 2 * scale, Sim.OBJ_LIM_Y * 2 * scale);
+        ctx.restore();
+
+        // Ice drift arrows
+        if (regime.id === 'ice') {
+          ctx.save(); ctx.strokeStyle = 'rgba(6, 182, 212, 0.42)'; ctx.lineWidth = 1.4;
+          const dAng = Math.atan2(-regime.w0[1], regime.w0[0]);
+          for (let dx = -1.0; dx <= 1.01; dx += 0.65) for (let dy = -0.55; dy <= 0.56; dy += 0.55) {
+            const ax = toX(dx), ay = toY(dy);
+            ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(ax + Math.cos(dAng) * 16, ay + Math.sin(dAng) * 16); ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // Bungee elastic spring cord
+        if (regime.anchor) {
+          const ax = toX(regime.anchor[0]), ay = toY(regime.anchor[1]), ox = toX(world.px), oy = toY(world.py);
+          ctx.save(); ctx.strokeStyle = '#a855f7'; ctx.lineWidth = 2.2; ctx.beginPath();
+          const vx = ox - ax, vy = oy - ay, len = Math.hypot(vx, vy) || 1, pxn = -vy / len, pyn = vx / len;
+          ctx.moveTo(ax, ay);
+          for (let i = 1; i < 10; i++) { const f = i / 10, side = i % 2 === 0 ? 5 : -5; ctx.lineTo(ax + vx * f + pxn * side, ay + vy * f + pyn * side); }
+          ctx.lineTo(ox, oy); ctx.stroke();
+          ctx.fillStyle = '#a855f7'; ctx.beginPath(); ctx.arc(ax, ay, 5.5, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+
+        // Red Hazards (square caution pads with label)
+        const safetyPad = 0.055 + 0.08 * surprise;
+        for (const haz of world.hazards) {
+          const hx = toX(haz.x), hy = toY(haz.y), hr = haz.r * scale;
+          // Dynamic caution halo
+          ctx.beginPath(); ctx.arc(hx, hy, (haz.r + Sim.R_OBJ + safetyPad) * scale, 0, Math.PI * 2);
+          ctx.strokeStyle = surprise > 0.2 ? `rgba(245, 158, 11, ${0.25 + 0.4 * surprise})` : 'rgba(239, 68, 68, 0.16)';
+          ctx.lineWidth = 1.25; ctx.setLineDash([3, 3]); ctx.stroke(); ctx.setLineDash([]);
+
+          ctx.beginPath(); ctx.arc(hx, hy, hr, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(239, 68, 68, 0.22)'; ctx.fill();
+          ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2; ctx.stroke();
+
+          ctx.fillStyle = '#ef4444';
+          ctx.font = '700 9px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('HAZARD', hx, hy);
+        }
+
+        // Green Drop Zone (square target pad — unmistakable from robot & box!)
+        const gx = toX(world.goal.x), gy = toY(world.goal.y), gr = Sim.R_GOAL * scale;
+        ctx.save();
+        roundRectPath(ctx, gx - gr, gy - gr, gr * 2, gr * 2, 8);
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.14)';
+        ctx.fill();
+        ctx.setLineDash([5, 3]);
+        ctx.strokeStyle = '#10b981';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#10b981';
+        ctx.font = '700 9px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('DROP', gx, gy - 5);
+        ctx.fillText('ZONE', gx, gy + 6);
+        // Hold progress bar at bottom of drop zone
+        if (world.goalHold > 0.01) {
+          const frac = Math.min(1, world.goalHold / 0.38);
+          ctx.fillStyle = '#10b981';
+          ctx.fillRect(gx - gr + 4, gy + gr - 6, (gr * 2 - 8) * frac, 4);
+        }
+        ctx.restore();
+
+        // Box trail
+        if (world.trailObj.length > 1) {
+          ctx.beginPath();
+          world.trailObj.forEach((pt, i) => i === 0 ? ctx.moveTo(toX(pt[0]), toY(pt[1])) : ctx.lineTo(toX(pt[0]), toY(pt[1])));
+          ctx.strokeStyle = 'rgba(245, 158, 11, 0.35)'; ctx.lineWidth = 2; ctx.stroke();
+        }
+
+        // Predicted box trajectory (from robot's learned model)
+        const ps = agent.plannerState;
+        if (ps && ps.bestTraj && ps.bestTraj.length > 1) {
+          ctx.save(); ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(toX(world.px), toY(world.py));
+          for (const pt of ps.bestTraj) ctx.lineTo(toX(pt[0]), toY(pt[1]));
+          ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.8; ctx.stroke(); ctx.restore();
+        }
+
+        // Desired push arrow pointing INTO the side of the box the robot plans to push!
+        const ox = toX(world.px), oy = toY(world.py), boxHalf = Sim.R_OBJ * scale * 0.96;
+        if (ps && ps.desiredPushDir && Math.hypot(ps.desiredPushDir[0], ps.desiredPushDir[1]) > 0.5) {
+          const [nx, ny] = ps.desiredPushDir;
+          const sx = ox - nx * (boxHalf + 22), sy = oy + ny * (boxHalf + 22);
+          const ex = ox - nx * (boxHalf + 5), ey = oy + ny * (boxHalf + 5);
+          ctx.save();
+          ctx.strokeStyle = regime.color;
+          ctx.fillStyle = regime.color;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+          // Arrowhead
+          const ang = Math.atan2(ey - sy, ex - sx);
+          ctx.beginPath();
+          ctx.moveTo(ex, ey);
+          ctx.lineTo(ex - Math.cos(ang - 0.5) * 6, ey - Math.sin(ang - 0.5) * 6);
+          ctx.lineTo(ex - Math.cos(ang + 0.5) * 6, ey - Math.sin(ang + 0.5) * 6);
+          ctx.closePath(); ctx.fill();
+          ctx.restore();
+        }
+
+        // === THE OBJECT: SQUARE CRATE / BOX ===
+        ctx.save();
+        roundRectPath(ctx, ox - boxHalf, oy - boxHalf, boxHalf * 2, boxHalf * 2, 5);
+        ctx.fillStyle = regime.color;
+        ctx.fill();
+        ctx.strokeStyle = colors.isLight ? '#0f172a' : '#f8fafc';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Inner crate panel lines
+        ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(ox - boxHalf * 0.65, oy - boxHalf * 0.65, boxHalf * 1.3, boxHalf * 1.3);
+
+        // Crooked caster-wheel arrow on skewed boxes
+        const trueSkew = Math.atan2(regime.M[2], regime.M[0]);
+        if (Math.abs(trueSkew) > 0.1) {
+          ctx.save();
+          ctx.translate(ox, oy);
+          ctx.rotate(-trueSkew);
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(-boxHalf * 0.5, 0); ctx.lineTo(boxHalf * 0.5, 0);
+          ctx.lineTo(boxHalf * 0.18, -boxHalf * 0.3);
+          ctx.stroke();
+          ctx.restore();
+        } else {
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '700 9px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('BOX', ox, oy);
+        }
+        ctx.restore();
+
+        // Clear caption under box
+        ctx.fillStyle = colors.muted;
+        ctx.font = '600 9px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText('BOX', ox, oy + boxHalf + 3);
+
+        // === THE AGENT: AUTONOMOUS ROBOT PUSHER (with heading, bumper & eyes!) ===
+        const qx = toX(world.qx), qy = toY(world.qy), qrad = Sim.R_AGENT * scale * 1.05;
+        const faceAng = Math.atan2(oy - qy, ox - qx); // robot faces the box
+
+        // Surprise probe halo when confused
+        if (surprise > 0.22) {
+          ctx.beginPath(); ctx.arc(qx, qy, qrad + 4 + 5 * surprise, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(245, 158, 11, ${0.4 + 0.55 * surprise})`;
+          ctx.lineWidth = 2.2; ctx.stroke();
+        }
+
+        ctx.save();
+        ctx.translate(qx, qy);
+        ctx.rotate(faceAng);
+
+        // Curved front pusher bumper
+        ctx.beginPath();
+        ctx.arc(0, 0, qrad + 2.5, -0.75, 0.75);
+        ctx.strokeStyle = regime.B[0] < 0 ? '#ec4899' : '#e0f2fe';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // Robot chassis
+        ctx.beginPath();
+        ctx.arc(0, 0, qrad, 0, Math.PI * 2);
+        ctx.fillStyle = '#0284c7';
+        ctx.fill();
+        ctx.strokeStyle = regime.B[0] < 0 ? '#ec4899' : (colors.isLight ? '#0f172a' : '#f8fafc');
+        ctx.lineWidth = regime.B[0] < 0 ? 2.6 : 1.8;
+        ctx.stroke();
+
+        // Two little forward-looking robot eyes
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(qrad * 0.36, -qrad * 0.32, 2.5, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(qrad * 0.36, qrad * 0.32, 2.5, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+
+        // Clear caption under robot
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = '700 9px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText('ROBOT', qx, qy + qrad + 3);
+
+        // Contact push spark
+        if (world.contactActive) {
+          ctx.beginPath(); ctx.arc((qx + ox) * 0.5, (qy + oy) * 0.5, 4.5, 0, Math.PI * 2);
+          ctx.fillStyle = '#facc15'; ctx.fill();
+        }
+
+        // Gust visual streaks
+        if (gustTimer > 0) {
+          ctx.save(); ctx.strokeStyle = 'rgba(250, 204, 21, 0.65)'; ctx.lineWidth = 2.2;
+          const gAng = Math.atan2(-gustObj[1], gustObj[0]);
+          for (let i = 0; i < 6; i++) {
+            const gx0 = ((world.t * 280 + i * 95) % (w - 40)) + 20, gy0 = 28 + ((i * 53) % (h - 56));
+            ctx.beginPath(); ctx.moveTo(gx0, gy0); ctx.lineTo(gx0 + Math.cos(gAng) * 30, gy0 + Math.sin(gAng) * 30); ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        if (world.crashFlash > 0.02) { ctx.strokeStyle = `rgba(239, 68, 68, ${world.crashFlash * 0.85})`; ctx.lineWidth = 6; ctx.strokeRect(3, 3, w - 6, h - 6); }
+        else if (world.goalFlash > 0.02) { ctx.strokeStyle = `rgba(16, 185, 129, ${world.goalFlash * 0.75})`; ctx.lineWidth = 5; ctx.strokeRect(3, 3, w - 6, h - 6); }
+        ctx.restore();
+      }
+
+      function describeBehavior(model, surprise, recalled) {
+        if (recalled) return 'Recalled a saved physics model — snapped straight to the right pushing angle!';
+        if (surprise > 0.58) return 'Confused! Box/motors behaved unexpectedly → probing gently & learning new physics...';
+        const skew = Math.round((Math.atan2(model.M[2], model.M[0]) * 180) / Math.PI);
+        const flipped = model.B[0] + model.B[3] < -0.5;
+        const spring = -0.5 * (model.Wp[0] + model.Wp[3]);
+        if (flipped) return `Compensating for reversed motors + ${skew}° skew angle.`;
+        if (Math.abs(skew) >= 25) return `Swinging to the side (${skew > 0 ? '+' : ''}${skew}° flank push) to steer crooked box straight.`;
+        if (spring > 0.45) return `Leaning against the elastic spring pull (k≈${spring.toFixed(1)}) to hold box on target.`;
+        if (model.mu < 1.2) return `Using gentle taps & braking on slippery ice (μ≈${model.mu.toFixed(1)}).`;
+        return 'Pushing the box directly from behind toward the Drop Zone.';
+      }
+
+      function renderTelemetry() {
+        const telM = agentM.getTelemetry();
+        simClockEl.textContent = `${worldM.t.toFixed(1)}s`;
+        mGoalsEl.textContent = worldM.goalsScored;
+        mCrashesEl.textContent = worldM.crashes;
+        mRecallsEl.textContent = `Recalls: ${telM.recalls}`;
+        sGoalsEl.textContent = worldS.goalsScored;
+        sCrashesEl.textContent = worldS.crashes;
+
+        const surpPct = Math.round(telM.surprise * 100);
+        surpriseBarEl.style.width = `${surpPct}%`;
+        surpriseBarEl.style.background = telM.surprise > 0.6 ? 'var(--error)' : telM.surprise > 0.28 ? 'var(--warning)' : 'var(--success)';
+        surpriseValEl.textContent = `${surpPct}%`;
+        recallBadgeEl.style.opacity = telM.lastRecallFlash > 0.08 ? '1' : '0';
+
+        const activeMod = agentM.getActiveModel();
+        mNarrationEl.textContent = describeBehavior(activeMod, telM.surprise, telM.lastRecallFlash > 0.15);
+        sNarrationEl.textContent = describeBehavior(agentS.model, 0, false);
+
+        mModelSummaryEl.textContent = `Thinks physics is: ${Sim.describeLearnedModel({ ...activeMod, contactSamples: 20, motionSamples: 60 })}`;
+        mTrueHintEl.textContent = `Using Memory #${telM.activeIdx + 1} (${Math.round((telM.responsibilities[telM.activeIdx] || 0) * 100)}%)`;
+        sModelSummaryEl.textContent = `Thinks physics is: ${Sim.describeLearnedModel(agentS.model)}`;
+        shelfCountEl.textContent = `${telM.archiveSize} / 6 cards`;
+
+        let html = '';
+        for (let i = 0; i < 6; i++) {
+          const m = telM.models[i];
+          if (!m) {
+            html += `<div class="rounded-lg border border-dashed border-[var(--card-border)] p-2 opacity-45 flex flex-col justify-between min-h-[72px]"><div class="text-xs font-mono text-[var(--muted-foreground)]">Memory #${i + 1}</div><div class="text-xs text-[var(--muted-foreground)]">Empty</div></div>`;
+            continue;
+          }
+          const respPct = Math.round((telM.responsibilities[i] || 0) * 100);
+          const matPct = Math.round(m.maturity * 100);
+          const isTop = i === telM.activeIdx;
+          const tag = Sim.describeLearnedModel(m);
+          const lockLabel = m.maturity > 0.6 ? 'Locked' : m.maturity > 0.25 ? 'Settling' : 'Learning';
+          html += `
+            <div class="rounded-lg border p-2 space-y-1.5 transition-colors min-w-0" style="border-color:${isTop ? m.color : 'var(--card-border)'}; background:${isTop ? 'var(--content)' : 'transparent'};">
+              <div class="flex items-center justify-between gap-1 text-xs">
+                <span class="flex items-center gap-1.5 font-mono font-semibold truncate"><span class="inline-block w-2 h-2 rounded-full shrink-0" style="background:${m.color}"></span>#${i + 1}</span>
+                <span class="font-mono tabular-nums text-[var(--muted-foreground)]">${respPct}%</span>
+              </div>
+              <div class="text-xs font-medium truncate" title="${tag}">${tag}</div>
+              <div class="space-y-1">
+                <div class="h-1.5 rounded-full bg-[var(--background)] overflow-hidden"><div class="h-full" style="width:${respPct}%; background:${m.color};"></div></div>
+                <div class="flex items-center justify-between text-xs text-[var(--muted-foreground)]"><span>${lockLabel}</span><span class="font-mono tabular-nums">${matPct}%</span></div>
+              </div>
+            </div>`;
+        }
+        memoryShelfEl.innerHTML = html;
+      }
+
+      function renderAll() {
+        const colors = getCanvasColors(), regime = regimes[regimeIdx], telM = agentM.getTelemetry();
+        drawArena(canvasMosaic, ctxM, worldM, agentM, regime, telM.surprise, colors);
+        drawArena(canvasSingle, ctxS, worldS, agentS, regime, 0, colors);
+      }
+
+      let frameCounter = 0;
+      function loop() {
+        if (!paused) for (let k = 0; k < speedMult; k++) tickOnce();
+        renderAll();
+        if (++frameCounter % 4 === 0) { renderTelemetry(); if (activeSeq) updateSequenceUI(); }
+        requestAnimationFrame(loop);
+      }
+
+      window.addEventListener('themechange', renderAll);
+      window.addEventListener('resize', renderAll);
+      initSim(seedCounter);
+      renderTelemetry();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
